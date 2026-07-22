@@ -1,0 +1,85 @@
+name: Build Tauri Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+jobs:
+  build-tauri:
+    name: Build ${{ matrix.platform }} (${{ matrix.arch }})
+    runs-on: ${{ matrix.platform }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: macos-latest
+            arch: arm64
+            args: '--target aarch64-apple-darwin'
+            bundles: dmg
+            rust-target: aarch64-apple-darwin
+            artifact-path: src-tauri/target/**/release/bundle/dmg/*.dmg
+          - platform: windows-latest
+            arch: x64
+            args: ''
+            bundles: nsis
+            rust-target: ''
+            artifact-path: src-tauri/target/**/release/bundle/nsis/*-setup.exe
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install Rust stable
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust-target }}
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run Node tests
+        run: npm test
+
+      - name: Build and upload Tauri bundles
+        uses: tauri-apps/tauri-action@v0.6.2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tauriScript: npm run tauri
+          args: ${{ matrix.args }} --bundles ${{ matrix.bundles }}
+
+      - name: Upload Tauri bundles
+        uses: actions/upload-artifact@v7
+        with:
+          name: tauri-${{ matrix.platform }}-${{ matrix.arch }}
+          path: ${{ matrix.artifact-path }}
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build-tauri
+    if: startsWith(github.ref, 'refs/tags/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download Tauri artifacts
+        uses: actions/download-artifact@v8
+        with:
+          path: artifacts
+
+      - name: Publish release assets
+        uses: softprops/action-gh-release@v3
+        with:
+          files: artifacts/**/*
+          generate_release_notes: true
+          draft: false

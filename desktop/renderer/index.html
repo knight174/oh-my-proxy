@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; base-uri 'none'; object-src 'none'; form-action 'none'; frame-ancestors 'none'; script-src 'self'; style-src 'self'; img-src 'self' asset: data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost" />
+    <title>proxy</title>
+    <link rel="stylesheet" href="./styles.css" />
+  </head>
+  <body>
+    <main>
+      <div class="workspace-layout">
+        <aside class="profile-sidebar" aria-label="配置档案">
+          <header class="page-header">
+            <div class="brand">
+              <img class="brand-logo" src="../assets/logo.svg" alt="proxy" />
+              <p class="eyebrow">LOCAL DEV PROXY</p>
+            </div>
+            <button id="toggleSidebar" class="icon-button sidebar-toggle" type="button" aria-label="折叠侧栏">‹</button>
+          </header>
+          <div class="sidebar-title">
+            <button id="newProfile" class="new-profile-button" type="button"><span>＋</span> 新建配置</button>
+          </div>
+          <div class="sidebar-section-label">
+            <span>配置档案</span>
+            <div class="sidebar-actions">
+              <button id="importProfile" class="icon-button" type="button" aria-label="导入配置档案" title="导入配置档案"><img src="./icons/file-input.svg" alt="" /></button>
+              <button id="exportProfile" class="icon-button" type="button" aria-label="导出当前配置档案" title="导出当前配置档案"><img src="./icons/file-output.svg" alt="" /></button>
+            </div>
+          </div>
+          <nav id="profileList" class="profile-list"></nav>
+        </aside>
+
+        <section class="panel profile-panel">
+          <div class="profile-toolbar">
+            <div class="profile-toolbar-title">
+              <span id="activeProfileStatus" class="toolbar-status-dot" aria-hidden="true"></span>
+              <strong id="activeProfileName">配置</strong>
+              <span id="activeProfileState" class="toolbar-state">已停止</span>
+            </div>
+            <div class="profile-toolbar-meta">
+              <span id="activeProfileAddress">127.0.0.1</span>
+              <span aria-hidden="true">→</span>
+              <span id="activeProfileTarget">—</span>
+              <button id="activeProfileToggle" class="secondary compact-button" type="button">启动</button>
+            </div>
+          </div>
+          <div class="profile-content">
+          <div class="profile-panel-header">
+            <p class="eyebrow">PROXY CONFIGURATION</p>
+          </div>
+          <div id="dirtyBar" class="dirty-bar" hidden>
+            <span id="dirtyState" class="dirty-state">● 有未应用的改动</span>
+            <span class="dirty-bar-spacer"></span>
+            <button id="discardChanges" class="text-button" type="button">放弃</button>
+            <button id="restart" class="primary" type="button">应用并重启</button>
+          </div>
+        <div class="section-title">
+          <div>
+            <h2>连接配置</h2>
+            <p>配置请求的转发目标和本地访问地址。</p>
+          </div>
+        </div>
+        <div class="grid">
+          <label class="wide">
+            <span>目标服务</span>
+            <input id="target" type="url" placeholder="https://api.example.com" aria-describedby="targetHelp targetError" />
+            <small id="targetHelp" class="field-help">代理请求将转发到此 HTTP 或 HTTPS 服务。</small>
+            <small id="targetError" class="field-error" hidden></small>
+          </label>
+          <label class="wide">
+            <span>上游代理 <small>可选；留空表示直连</small></span>
+            <input id="upstreamProxy" type="url" placeholder="http://127.0.0.1:8080" aria-describedby="upstreamProxyHelp upstreamProxyError" />
+            <small id="upstreamProxyHelp" class="field-help">支持 HTTP 或 HTTPS 代理；留空时直接连接目标服务。</small>
+            <small id="upstreamProxyError" class="field-error" hidden></small>
+          </label>
+          <label>
+            <span>监听地址</span>
+            <input id="host" value="127.0.0.1" disabled />
+          </label>
+          <label>
+            <span>端口</span>
+            <input id="port" type="number" min="1024" max="65535" aria-describedby="portHelp portError" />
+            <small id="portHelp" class="field-help">可用范围为 1024–65535，且不能与其他配置重复。</small>
+            <small id="portError" class="field-error" hidden></small>
+          </label>
+        </div>
+
+        <div class="section-title">
+          <div>
+            <h2>代理路径</h2>
+            <p>仅转发匹配的请求路径；至少保留一条规则，支持 <code>*</code> 通配符。</p>
+          </div>
+          <button id="addPath" class="secondary" type="button">添加</button>
+        </div>
+        <div id="paths" class="paths"></div>
+        <small id="pathsError" class="field-error section-error" hidden></small>
+
+        <div class="section-title">
+          <div>
+            <h2>路径重写 <small>可选</small></h2>
+            <p>转发前按正则替换路径，例如 <code>^/api</code> → <code>/v2</code>；替换值留空表示删除匹配部分。</p>
+          </div>
+          <button id="addPathRewrite" class="secondary" type="button">添加</button>
+        </div>
+        <div id="pathRewrite" class="path-rewrite"></div>
+
+        <div class="section-title">
+          <div>
+            <h2>内置响应头</h2>
+            <p>自动添加常用 CORS 响应头，无需手动配置。</p>
+          </div>
+          <button
+            id="toggleDefaultHeaders"
+            class="text-button disclosure"
+            type="button"
+            aria-controls="defaultHeaders"
+            aria-expanded="false"
+          >+ 展开</button>
+        </div>
+        <div id="defaultHeaders" class="default-headers" hidden></div>
+
+        <div class="section-title">
+          <div>
+            <h2>自定义响应头</h2>
+            <p>自定义值可追加响应头，但不能覆盖代理管理的 CORS 响应头。</p>
+          </div>
+          <button id="addHeader" class="secondary" type="button">添加</button>
+        </div>
+        <div id="headers" class="headers"></div>
+
+        <div class="section-title">
+          <div>
+            <h2>自定义请求头</h2>
+            <p>转发请求前添加到目标服务请求中；敏感值使用系统安全存储。</p>
+          </div>
+          <div class="section-actions">
+            <button id="importCurl" class="text-button" type="button">从 cURL 导入</button>
+            <button id="addRequestHeader" class="secondary" type="button">添加</button>
+          </div>
+        </div>
+        <div id="requestHeaders" class="headers"></div>
+
+        <div id="error" class="error" hidden></div>
+        </div>
+        </section>
+        <aside class="panel panel-dark logs-panel">
+          <div class="section-title">
+            <div>
+              <h2>请求日志</h2>
+              <p>最近 500 条，关闭应用后清除</p>
+            </div>
+            <button id="clearLogs" class="text-button" type="button">清空</button>
+          </div>
+          <div id="logs" class="logs"><div class="empty">暂无请求</div></div>
+        </aside>
+      </div>
+    </main>
+    <template id="headerRow">
+      <div class="header-row">
+        <input class="header-name" aria-label="响应头名称" placeholder="X-Custom-Header" />
+        <input class="header-value" aria-label="响应头值" placeholder="value" />
+        <button class="remove" type="button">删除</button>
+      </div>
+    </template>
+    <template id="requestHeaderRow">
+      <div class="header-row request-header-row">
+        <input class="header-name" aria-label="请求头名称" placeholder="Cookie" />
+        <div class="request-header-value">
+          <input class="header-value" aria-label="请求头值" placeholder="value" />
+          <span class="secure-badge" hidden>安全存储</span>
+        </div>
+        <button class="remove" type="button">删除</button>
+      </div>
+    </template>
+    <template id="pathRow">
+      <div class="path-row">
+        <input class="path-value" aria-label="代理路径" placeholder="/api/*" />
+        <button class="remove" type="button">删除</button>
+        <small class="field-error row-error" hidden></small>
+      </div>
+    </template>
+    <template id="pathRewriteRow">
+      <div class="path-rewrite-row">
+        <input class="rewrite-pattern" aria-label="匹配正则" placeholder="^/endpoint" />
+        <span>→</span>
+        <input class="rewrite-replacement" aria-label="替换值" placeholder="留空表示删除匹配部分" />
+        <button class="remove" type="button">删除</button>
+        <small class="field-error row-error" hidden></small>
+      </div>
+    </template>
+    <dialog id="newProfileDialog" class="profile-dialog">
+      <form method="dialog">
+        <h2>新建配置档案</h2>
+        <p>创建后将立即切换到这个档案。</p>
+        <label>
+          <span>档案名称</span>
+          <input id="newProfileName" maxlength="80" placeholder="例如：预发环境" required />
+        </label>
+        <label>
+          <span>本地端口</span>
+          <input id="newProfilePort" type="number" min="1024" max="65535" placeholder="例如：5004" required />
+        </label>
+        <div id="newProfileError" class="dialog-error" hidden></div>
+        <div class="dialog-actions">
+          <button value="cancel" class="secondary" type="submit" formnovalidate>取消</button>
+          <button id="confirmNewProfile" value="default" class="primary" type="submit">创建</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="confirmDialog" class="profile-dialog confirm-dialog">
+      <form method="dialog">
+        <h2 id="confirmDialogTitle">确认删除？</h2>
+        <p id="confirmDialogMessage">此操作无法撤销。</p>
+        <div class="dialog-actions">
+          <button value="cancel" class="secondary" type="submit">取消</button>
+          <button id="confirmDialogAction" value="default" class="danger-button" type="submit">删除</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="importProfileDialog" class="profile-dialog">
+      <form method="dialog">
+        <h2>导入配置档案</h2>
+        <p id="importProfileSummary"></p>
+        <label>
+          <span>档案名称</span>
+          <input id="importProfileName" maxlength="80" required />
+        </label>
+        <label>
+          <span>本地端口</span>
+          <input id="importProfilePort" type="number" min="1024" max="65535" required />
+        </label>
+        <p class="dialog-note">Cookie、Authorization 等敏感请求头仅保留字段名称，值需自行填写。</p>
+        <div id="importProfileError" class="dialog-error" hidden></div>
+        <div class="dialog-actions">
+          <button value="cancel" class="secondary" type="submit" formnovalidate>取消</button>
+          <button id="confirmImportProfile" value="default" class="primary" type="submit">导入</button>
+        </div>
+      </form>
+    </dialog>
+    <dialog id="importCurlDialog" class="profile-dialog import-curl-dialog">
+      <form method="dialog">
+        <h2>从 cURL 导入请求头</h2>
+        <p>粘贴浏览器 DevTools 中复制的 cURL。应用只解析文本，不会执行命令。</p>
+        <label>
+          <span>cURL 命令</span>
+          <textarea id="curlInput" rows="7" placeholder="curl 'https://example.com' \&#10;  -H 'Authorization: Bearer …' \&#10;  -b 'session=…'"></textarea>
+        </label>
+        <div id="curlImportError" class="dialog-error" hidden></div>
+        <div id="curlPreview" class="curl-preview" hidden>
+          <div class="curl-preview-heading">
+            <strong>识别结果</strong>
+            <span id="curlPreviewCount"></span>
+          </div>
+          <div id="curlPreviewList" class="curl-preview-list"></div>
+        </div>
+        <div class="dialog-actions">
+          <button value="cancel" class="secondary" type="submit">取消</button>
+          <button id="confirmCurlImport" value="default" class="primary" type="submit" disabled>导入所选请求头</button>
+        </div>
+      </form>
+    </dialog>
+    <script src="./curl-parser.js"></script>
+    <script src="./tauri-bridge.js"></script>
+    <script src="./renderer.js"></script>
+  </body>
+</html>

@@ -45,8 +45,27 @@ test('normalizeConfig rejects request header injection', () => {
 test('normalizeConfig protects proxy-managed CORS headers', () => {
   assert.throws(
     () => normalizeConfig({ responseHeaders: { 'Access-Control-Allow-Origin': '*' } }),
-    /不能覆盖代理的 CORS 安全策略/,
+    /不能覆盖代理管理的 CORS 来源或凭据策略/,
   );
+  assert.throws(
+    () => normalizeConfig({ responseHeaders: { 'Access-Control-Allow-Credentials': 'false' } }),
+    /不能覆盖代理管理的 CORS 来源或凭据策略/,
+  );
+});
+
+test('normalizeConfig allows customizing non-security CORS headers', () => {
+  const config = normalizeConfig({
+    responseHeaders: {
+      'Access-Control-Allow-Methods': 'GET,PATCH',
+      'Access-Control-Allow-Headers': 'Authorization',
+      'Access-Control-Expose-Headers': 'X-Trace-Id',
+    },
+  });
+  assert.deepEqual(config.responseHeaders, {
+    'Access-Control-Allow-Methods': 'GET,PATCH',
+    'Access-Control-Allow-Headers': 'Authorization',
+    'Access-Control-Expose-Headers': 'X-Trace-Id',
+  });
 });
 
 test('normalizeConfig validates path rewrite rules', () => {
@@ -102,6 +121,10 @@ test('proxy uses configured paths, rewrites paths, and adds response/request hea
   assert.equal(response.headers.get('x-team'), 'frontend');
   assert.equal(response.headers.get('access-control-allow-origin'), 'http://localhost:3000');
   assert.equal(response.headers.get('access-control-allow-credentials'), 'true');
+  assert.equal(
+    response.headers.get('access-control-allow-methods'),
+    'PUT,POST,GET,DELETE,OPTIONS,PATCH',
+  );
   assert.equal(response.headers.get('vary'), 'Accept-Encoding, Origin');
   assert.deepEqual(await response.json(), { cookie: 'session=local', team: 'proxy', url: '/custom/users' });
 
@@ -116,4 +139,14 @@ test('proxy uses configured paths, rewrites paths, and adds response/request hea
   });
   assert.equal(dynamicOrigin.status, 200);
   assert.equal(dynamicOrigin.headers.get('access-control-allow-origin'), 'https://attacker.example');
+
+  const patched = await fetch(`http://127.0.0.1:${proxyPort}/custom/users`, {
+    method: 'PATCH',
+    headers: { Origin: 'http://localhost:3000' },
+  });
+  assert.equal(patched.status, 200);
+  assert.equal(
+    patched.headers.get('access-control-allow-methods'),
+    'PUT,POST,GET,DELETE,OPTIONS,PATCH',
+  );
 });

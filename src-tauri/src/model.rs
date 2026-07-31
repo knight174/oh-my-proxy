@@ -89,7 +89,7 @@ pub fn default_response_headers() -> BTreeMap<String, String> {
         ),
         (
             "Access-Control-Allow-Methods".into(),
-            "PUT,POST,GET,DELETE,OPTIONS".into(),
+            "PUT,POST,GET,DELETE,OPTIONS,PATCH".into(),
         ),
         ("Access-Control-Allow-Credentials".into(), "true".into()),
     ])

@@ -1,6 +1,6 @@
 {
   "name": "oh-my-proxy",
-  "version": "1.3.1",
+  "version": "1.3.2",
   "description": "跨平台本地开发反向代理",
   "scripts": {
     "start": "node proxy.js",

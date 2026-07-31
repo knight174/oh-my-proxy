@@ -57,7 +57,7 @@ oh-my-proxy/
 2. 日志中间件记录请求方法、URL、状态码和耗时。
 3. 请求匹配用户配置的任一代理路径后进入代理中间件。
 4. 请求按配置直连目标，或经 `HttpsProxyAgent` 访问上游代理。
-5. 响应注入内置 CORS Header；自定义响应头可追加，但不能覆盖代理管理的 CORS Header。
+5. 响应注入内置 CORS Header；自定义响应头可追加，也可覆盖 CORS 能力相关的 Header（允许方法、允许请求头、暴露头和预检缓存时间）。动态来源与凭据 Header 仍由代理管理。
 6. 代理错误统一返回 HTTP `502` 和 JSON 错误信息。
 
 自定义响应头会校验 Header 名称，并拒绝值中的回车或换行，防止响应头注入。
@@ -74,7 +74,7 @@ oh-my-proxy/
 | appId / Bundle ID | `com.miaoosi.proxy` |
 | Rust 入口 | `src-tauri/src/lib.rs` |
 | 前端入口 | `desktop/index.html` |
-| 当前版本 | `1.3.1` |
+| 当前版本 | `1.3.2` |
 
 ### 进程边界
 
@@ -87,7 +87,7 @@ oh-my-proxy/
 - 配置以档案（Profile）组织；每个档案可独立启动和停止，多个档案可同时运行，但本地监听端口必须不同。
 - 代理路径以列表形式管理，可按需增加和删除。
 - 内置响应头单独只读展示，不会写入用户配置。
-- 自定义请求头会在转发到目标服务前注入；自定义响应头可独立编辑，但不能覆盖代理管理的 CORS Header。
+- 自定义请求头会在转发到目标服务前注入；自定义响应头可独立编辑。`Access-Control-Allow-Methods`、`Access-Control-Allow-Headers`、`Access-Control-Expose-Headers` 和 `Access-Control-Max-Age` 可按目标 API 调整；`Access-Control-Allow-Origin` 与 `Access-Control-Allow-Credentials` 由代理生成，不能覆盖。
 - Cookie、Authorization、Proxy-Authorization 等敏感请求头使用系统 Keychain（macOS）或
   Credential Manager（Windows）保存；界面和普通配置文件均不保存明文。
 - 自定义请求头支持从浏览器 DevTools 复制的 cURL 中选择导入。前端只解析 `-H`、`--header`、
@@ -130,7 +130,7 @@ oh-my-proxy/
 | `paths` | `/api/*` | 可增删的代理路径，至少保留一项 |
 | `pathRewrite` | `{}` | 转发前执行的路径正则替换，例如 `{"^/endpoint":""}` 会移除 `/endpoint` 前缀 |
 | `requestHeaders` | `{}` | 代理发往目标服务前追加或覆盖的请求头；Cookie 应配置在这里 |
-| `responseHeaders` | `{}` | 用户追加的响应头；不能覆盖由代理强制管理的 CORS Header |
+| `responseHeaders` | `{}` | 用户追加的响应头；可覆盖 CORS 能力相关 Header，但不能覆盖由代理强制管理的 `Access-Control-Allow-Origin` 与 `Access-Control-Allow-Credentials` |
 
 ### cURL 请求头导入边界
 

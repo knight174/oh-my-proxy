@@ -1,6 +1,6 @@
 [package]
 name = "oh-my-proxy"
-version = "1.3.1"
+version = "1.3.2"
 description = "Cross-platform local development proxy"
 authors = ["Proxy Contributors"]
 edition = "2021"

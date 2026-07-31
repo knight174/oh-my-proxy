@@ -75,25 +75,39 @@ fn target_url(config: &ProxyConfig, path_and_query: &str) -> Result<Url, String>
         .map_err(|_| "目标服务不是有效的 URL".into())
 }
 
+fn insert_header(headers: &mut BTreeMap<String, String>, name: &str, value: &str) {
+    if let Some(existing) = headers
+        .keys()
+        .find(|header| header.eq_ignore_ascii_case(name))
+        .cloned()
+    {
+        headers.remove(&existing);
+    }
+    headers.insert(name.into(), value.into());
+}
+
 fn response_headers(
     origin: Option<&str>,
     custom: &BTreeMap<String, String>,
 ) -> BTreeMap<String, String> {
-    let mut headers = BTreeMap::from([
-        (
-            "Access-Control-Allow-Headers".into(),
-            "Origin, X-Requested-With, Content-Type, Accept, X-CSRF-Token".into(),
-        ),
-        (
-            "Access-Control-Allow-Methods".into(),
-            "PUT,POST,GET,DELETE,OPTIONS".into(),
-        ),
-    ]);
+    let mut headers = BTreeMap::new();
+    insert_header(
+        &mut headers,
+        "Access-Control-Allow-Headers",
+        "Origin, X-Requested-With, Content-Type, Accept, X-CSRF-Token",
+    );
+    insert_header(
+        &mut headers,
+        "Access-Control-Allow-Methods",
+        "PUT,POST,GET,DELETE,OPTIONS,PATCH",
+    );
     if let Some(origin) = origin {
-        headers.insert("Access-Control-Allow-Origin".into(), origin.into());
-        headers.insert("Access-Control-Allow-Credentials".into(), "true".into());
+        insert_header(&mut headers, "Access-Control-Allow-Origin", origin);
+        insert_header(&mut headers, "Access-Control-Allow-Credentials", "true");
     }
-    headers.extend(custom.clone());
+    for (name, value) in custom {
+        insert_header(&mut headers, name, value);
+    }
     headers
 }
 
@@ -115,8 +129,13 @@ fn append_vary_origin(value: Option<&str>) -> String {
 }
 
 pub fn validate_config(config: &ProxyConfig) -> Result<(), String> {
-    if config.response_headers.keys().any(|name| name.to_ascii_lowercase().starts_with("access-control-")) {
-        return Err("自定义响应头不能覆盖代理的 CORS 安全策略".into());
+    if config.response_headers.keys().any(|name| {
+        matches!(
+            name.to_ascii_lowercase().as_str(),
+            "access-control-allow-origin" | "access-control-allow-credentials"
+        )
+    }) {
+        return Err("自定义响应头不能覆盖代理管理的 CORS 来源或凭据策略".into());
     }
     Ok(())
 }
@@ -225,7 +244,11 @@ async fn forward(State(state): State<Arc<ProxyState>>, request: Request) -> Resp
             .headers()
             .get("vary")
             .and_then(|value| value.to_str().ok());
-        proxy_headers.insert("Vary".into(), append_vary_origin(upstream_vary));
+        insert_header(
+            &mut proxy_headers,
+            "Vary",
+            &append_vary_origin(upstream_vary),
+        );
     }
     for (name, value) in upstream.headers() {
         if should_forward_response_header(name.as_str(), &proxy_headers) {
@@ -293,7 +316,10 @@ pub async fn start(
 
 #[cfg(test)]
 mod tests {
-    use super::{append_vary_origin, matches_path, rewritten_path, should_forward_response_header};
+    use super::{
+        append_vary_origin, matches_path, response_headers, rewritten_path,
+        should_forward_response_header, validate_config,
+    };
     use crate::model::ProxyConfig;
     use std::collections::BTreeMap;
 
@@ -329,8 +355,43 @@ mod tests {
     }
 
     #[test]
+    fn custom_preflight_cors_headers_are_configurable() {
+        let custom = BTreeMap::from([
+            ("access-control-allow-methods".into(), "GET,PATCH".into()),
+            (
+                "Access-Control-Allow-Headers".into(),
+                "Authorization".into(),
+            ),
+            ("Access-Control-Expose-Headers".into(), "X-Trace-Id".into()),
+        ]);
+        let headers = response_headers(Some("http://localhost:3000"), &custom);
+        assert_eq!(headers["access-control-allow-methods"], "GET,PATCH");
+        assert_eq!(
+            headers
+                .keys()
+                .filter(|name| name.eq_ignore_ascii_case("access-control-allow-methods"))
+                .count(),
+            1
+        );
+        assert_eq!(headers["Access-Control-Allow-Headers"], "Authorization");
+        assert_eq!(headers["Access-Control-Expose-Headers"], "X-Trace-Id");
+    }
+
+    #[test]
+    fn proxy_managed_cors_headers_cannot_be_customized() {
+        let mut config = ProxyConfig::default();
+        config
+            .response_headers
+            .insert("access-control-allow-origin".into(), "*".into());
+        assert!(validate_config(&config).is_err());
+    }
+
+    #[test]
     fn adds_origin_to_upstream_vary_header() {
-        assert_eq!(append_vary_origin(Some("Accept-Encoding")), "Accept-Encoding, Origin");
+        assert_eq!(
+            append_vary_origin(Some("Accept-Encoding")),
+            "Accept-Encoding, Origin"
+        );
         assert_eq!(append_vary_origin(Some("origin")), "origin");
     }
 }

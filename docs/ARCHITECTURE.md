@@ -74,7 +74,7 @@ oh-my-proxy/
 | appId / Bundle ID | `com.miaoosi.proxy` |
 | Rust 入口 | `src-tauri/src/lib.rs` |
 | 前端入口 | `desktop/index.html` |
-| 当前版本 | `1.3.2` |
+| 当前版本 | `1.3.3` |
 
 ### 进程边界
 

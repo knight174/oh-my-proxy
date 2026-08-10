@@ -2,7 +2,7 @@
 
 本地开发用 HTTP 反向代理，用于把前端请求转发到远端目标服务，并自动注入 CORS 响应头解决跨域问题。
 
-当前桌面客户端版本：`1.3.2`。
+当前桌面客户端版本：`1.3.3`。
 
 ## 适用场景
 
@@ -115,7 +115,7 @@ npm run tauri:build
 
 本地构建产物位于 `src-tauri/target/**/release/bundle/`。应用名为 `Oh My Proxy`，appId/Bundle ID 为 `com.miaoosi.proxy`。macOS 与 Windows 安装包建议分别在对应操作系统或 CI Runner 上构建；面向团队正式分发时还应配置两个平台的代码签名。
 
-正式发布前必须为 macOS 安装包配置 Apple Developer ID 签名与公证，并为 Windows 安装包配置代码签名；不要通过移除系统隔离标记来绕过未签名安装包的安全提示。
+正式发布前建议为 macOS 安装包配置 Apple Developer ID 签名与公证，并为 Windows 安装包配置代码签名。当前 GitHub Release 中的社区构建包尚未签名，macOS 首次打开可能被 Gatekeeper 拦截，见下方说明。
 
 应用图标资源位于 `build/`：`icon.icns` 用于 macOS 安装包，`icon.ico` 用于 Windows 安装包，`icon.png` 用于开发模式窗口和 macOS Dock 图标，`icon.svg` 是可编辑源稿。
 
@@ -143,6 +143,14 @@ git push origin main vX.Y.Z
 发布流水线通过 `--bundles` 只构建并上传上述最终安装包；GitHub 自动生成的 Source code 压缩包仍会保留。
 
 手动触发构建也可在 Actions 页面点击 **Run workflow**。
+
+#### macOS：安装包无法打开
+
+未签名的 macOS 安装包在打开时可能提示「无法打开，因为无法验证开发者」或「已损坏」。可先将应用拖入「应用程序」，再在终端执行：
+
+```bash
+xattr -cr "/Applications/Oh My Proxy.app"
+```
 
 ## 日志输出
 
